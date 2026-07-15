@@ -1,65 +1,114 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState, useMemo } from "react";
+import { Info } from "lucide-react";
+import { C, F, FONT_IMPORT } from "@/lib/designTokens";
+import { MUNICIPIOS, MESES_HIST, MESES_PROJ, ESTADOS_AMAZONIA, UFAmazonia, municipiosDoEstado, type Municipio } from "@/data/municipios";
+import { construirSerie, classificarRisco, RiscoIncendio, PontoSerie } from "@/lib/domain";
+import { MapLibreMap } from "@/components/MapLibreMap";
+import { FireRiskPanel } from "@/components/FireRiskPanel";
+import { DeforestationChart } from "@/components/DeforestationChart";
+import { StateSelector } from "@/components/StateSelector";
+import { SemDados } from "@/components/SemDados";
+import { Footer } from "@/components/Footer";
+import { Header } from "@/components/Header";
+
+export default function GeoFuturePage() {
+  const [uf, setUf] = useState<UFAmazonia>("PA");
+  const [munId, setMunId] = useState("1500602");
+  const [inmetOff, setInmetOff] = useState(false);
+  const [inpeOff, setInpeOff] = useState(false);
+
+  const municipiosDoEstadoAtual = useMemo(() => municipiosDoEstado(uf), [uf]);
+
+  const municipio = useMemo(() => MUNICIPIOS.find((m) => m.id === munId) || null, [munId]);
+
+  const semDados = munId.startsWith("sem-");
+
+  const risco = useMemo(() => (municipio ? classificarRisco(municipio.temp, municipio.umid) : null), [municipio]);
+
+  const serie = useMemo(() => (municipio ? construirSerie(municipio.historico) : []), [municipio]);
+
+  const cobertura = useMemo(() => {
+    const m: Record<string, number> = {};
+    MUNICIPIOS.forEach((mu) => { m[mu.uf] = (m[mu.uf] || 0) + 1; });
+    return m;
+  }, []);
+
+  function selecionarEstado(novaUf: UFAmazonia) {
+    setUf(novaUf);
+    const primeiro = MUNICIPIOS.find((m) => m.uf === novaUf);
+    setMunId(primeiro ? primeiro.id : `sem-${novaUf}`);
+  }
+
+  const municipiosMap = useMemo(() => {
+    if (!municipio) return [];
+    const coords: [number, number] = [municipio.coordenadas.lon, municipio.coordenadas.lat];
+    return [{
+      type: "Feature" as const,
+      geometry: { type: "Point" as const, coordinates: coords },
+      properties: { id: municipio.id, nome: municipio.nome, uf: municipio.uf },
+    }];
+  }, [municipio]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <>
+      <style>{FONT_IMPORT}</style>
+      <style jsx>{`
+        select { color-scheme: dark; }
+        ::selection { background: ${C.ember}; color: ${C.canvas}; }
+      `}</style>
+
+      <div className="mx-auto max-w-6xl px-5 py-8 md:px-8 md:py-10">
+        <Header />
+
+        <div className="mt-5 flex items-start gap-2.5 rounded-xl px-4 py-3" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+          <Info size={15} style={{ color: C.moss, flexShrink: 0, marginTop: 1 }} />
+          <p className="text-xs leading-relaxed" style={{ color: C.textMuted }}>
+            Esta é uma demonstração <strong style={{ color: C.textPrimary }}>somente de frontend</strong>: os
+            valores climáticos e de desmatamento abaixo são dados fixos de exemplo, no mesmo formato dos
+            arquivos <code style={{ fontFamily: F.mono }}>.json</code> por município previstos na especificação.
+            Numa implantação real, esses arquivos seriam atualizados por rotinas de build a partir de INPE, INMET e IBGE —
+            nunca inventados em tempo de execução.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-4 flex flex-col gap-4">
+            <StateSelector
+              uf={uf}
+              municipiosDoEstado={municipiosDoEstadoAtual}
+              munId={munId}
+              inmetOff={inmetOff}
+              inpeOff={inpeOff}
+              onSelectEstado={selecionarEstado}
+              onSelectMunicipio={setMunId}
+              onToggleInmet={setInmetOff}
+              onToggleInpe={setInpeOff}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+            <MapLibreMap
+              ufSelecionada={uf}
+              municipios={municipiosMap}
+              onSelectEstado={selecionarEstado}
+              onSelectMunicipio={setMunId}
+            />
+          </div>
+
+          <div className="lg:col-span-8 flex flex-col gap-6">
+            {semDados ? (
+              <SemDados />
+            ) : (
+              <>
+                <FireRiskPanel municipio={municipio ? { nome: municipio.nome, uf: municipio.uf, temp: municipio.temp, umid: municipio.umid, vento: municipio.vento } : null} risco={risco} inmetOff={inmetOff} />
+                <DeforestationChart serie={serie} municipio={municipio ? { focos: municipio.focos, chuva: municipio.chuva, nome: municipio.nome, uf: municipio.uf } : null} inpeOff={inpeOff} />
+              </>
+            )}
+          </div>
         </div>
-      </main>
-    </div>
+
+        <Footer />
+      </div>
+    </>
   );
 }
